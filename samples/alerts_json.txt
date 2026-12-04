@@ -1,0 +1,3 @@
+[{"rule":"SOC-003 SSH brute force","host":"srv-lab-01","src_ip":"203.0.113.50","count":6,"severity":"high"},
+ {"rule":"SOC-004 Successful login after brute force","host":"srv-lab-01","src_ip":"203.0.113.50","user":"deploy","severity":"critical"},
+ {"rule":"SOC-008 New local user created","host":"srv-lab-01","user":"svc-backup","severity":"medium"}]

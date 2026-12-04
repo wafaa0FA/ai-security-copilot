@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Security Copilot</title>
+<style>
+:root{--bg:#f4f6f9;--panel:#fff;--ink:#1b2430;--mute:#5b6778;--line:#dde3ea;--accent:#1f6feb;--ok:#2f855a;--bad:#b42318;--warn:#b7791f}
+@media (prefers-color-scheme:dark){:root{--bg:#0e141b;--panel:#161e28;--ink:#e6edf3;--mute:#8b98a9;--line:#27313e;--accent:#58a6ff;--ok:#56d364;--bad:#ff7b72;--warn:#e3b341}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0}h2{font-size:13px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+main{display:grid;gap:16px;padding:16px 20px;max-width:1300px;margin:auto;grid-template-columns:minmax(300px,1fr) minmax(320px,1.4fr)}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+textarea,select,input,button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+textarea{width:100%;min-height:220px;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+button{cursor:pointer}button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}button:disabled{opacity:.5;cursor:wait}
+button.ok{border-color:var(--ok);color:var(--ok)}button.no{border-color:var(--bad);color:var(--bad)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.badge{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+.sev{font-weight:700;text-transform:uppercase}.sev.critical,.sev.high{color:var(--bad)}.sev.medium{color:var(--warn)}.sev.low,.sev.informational{color:var(--ok)}
+.card{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0}
+.card h3{margin:0 0 4px;font-size:14px}.note{font-size:12px;color:var(--mute)}
+.ev{display:inline-block;font:11px ui-monospace,monospace;padding:1px 6px;margin:0 3px 3px 0;border:1px solid var(--line);border-radius:4px;cursor:pointer;background:transparent}
+pre{white-space:pre-wrap;word-break:break-all;font-size:12px;margin:0}
+.evrow{padding:3px 0;border-bottom:1px solid var(--line)}.evrow.hl{background:rgba(88,166,255,.18)}
+.empty,.err{padding:18px;text-align:center;color:var(--mute)}.err{color:var(--bad)}
+.spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite;vertical-align:middle;margin-right:6px}
+@keyframes s{to{transform:rotate(360deg)}}
+a{color:var(--accent)}
+.pending{color:var(--warn)}.approved{color:var(--ok)}.rejected{color:var(--bad)}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>AI Security Copilot <span class="badge" id="llm">checking model...</span></h1>
+  <div class="note">Local model only. Output is AI-generated and validated against your input. Nothing is executed: approving an action only records your decision.</div></div>
+</header>
+<main>
+  <section class="panel" aria-label="Input">
+    <h2>Input</h2>
+    <div class="bar">
+      <label for="task" class="note">Task</label><select id="task"></select>
+      <label for="sample" class="note">Sample</label><select id="sample"><option value="">(paste your own)</option></select>
+    </div>
+    <textarea id="text" aria-label="Logs or alerts" placeholder="Paste log lines, or a JSON array of alerts (synthetic or authorised data only)"></textarea>
+    <div class="bar"><button class="primary" id="go">Analyze</button><span id="status" class="note" role="status"></span></div>
+    <h2>ATT&amp;CK reference</h2>
+    <div class="bar"><input id="mq" placeholder="search technique, tactic or keyword" aria-label="Search ATT&CK"><button id="ms">Search</button></div>
+    <div id="mres"></div>
+  </section>
+  <section class="panel" aria-live="polite" aria-label="Analysis">
+    <h2>Analysis</h2><div id="out"><div class="empty">Choose a sample or paste logs, then press Analyze.</div></div>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const el=(t,p={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(p)){if(n.startsWith('aria-')||n.startsWith('data-'))e.setAttribute(n,v);else e[n]=v}k.flat().forEach(x=>e.append(x));return e};
+async function api(path,opts){const r=await fetch(path,opts);if(!r.ok){let m=r.statusText;try{const j=await r.json();m=typeof j.detail==='string'?j.detail:JSON.stringify(j.detail)}catch{}throw new Error(m)}return r}
+const J=b=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+let cur=null;
+function hl(id){document.querySelectorAll('.evrow').forEach(r=>r.classList.toggle('hl',r.dataset.id===id));const r=document.querySelector(`.evrow[data-id="${id}"]`);if(r)r.scrollIntoView({block:'nearest'})}
+function chips(ids){return ids.map(i=>el('button',{className:'ev',textContent:i,onclick:()=>hl(i),title:'Highlight evidence'}))}
+function render(d){
+  cur=d;const r=d.result,out=$('out');out.replaceChildren();
+  out.append(el('div',{className:'bar'},el('span',{className:'sev '+r.severity,textContent:r.severity}),el('span',{className:'badge',textContent:'confidence: '+r.confidence}),el('span',{className:'badge',textContent:'model: '+r.model}),
+   el('a',{href:`/api/analyses/${d.id}/report.md`,target:'_blank',rel:'noopener',textContent:'Download report (.md)'})));
+  out.append(el('p',{textContent:r.summary||'No summary.'}));
+  out.append(el('h2',{textContent:'Findings'}));
+  if(!r.findings.length)out.append(el('div',{className:'empty',textContent:'No validated findings.'}));
+  r.findings.forEach(f=>out.append(el('div',{className:'card'},el('h3',{textContent:f.title}),
+    f.technique_id?el('div',{className:'note'},f.tactic+' / ',el('a',{href:f.mitre_url,target:'_blank',rel:'noopener noreferrer',textContent:f.technique_id+' '+f.technique_name})):'',
+    el('p',{textContent:f.explanation}),el('div',{},'Evidence: ',...chips(f.evidence_ids)))));
+  out.append(el('h2',{textContent:'Proposed actions (human approval required)'}));
+  if(!d.actions.length)out.append(el('div',{className:'empty',textContent:'No actions proposed.'}));
+  d.actions.forEach(a=>{const st=el('span',{className:a.status,textContent:a.status});
+    const who=el('input',{placeholder:'your name',maxLength:80,'aria-label':'Reviewer name',value:localStorage.getItem('reviewer')||''});
+    const decide=async v=>{if(!who.value.trim()){who.focus();return}localStorage.setItem('reviewer',who.value);try{await api(`/api/actions/${a.id}/decision`,J({decision:v,reviewer:who.value,comment:''}));load(d.id)}catch(e){alert(e.message)}};
+    out.append(el('div',{className:'card'},el('h3',{},a.type+' ',el('code',{textContent:a.target})),el('p',{textContent:a.rationale}),el('div',{},'Evidence: ',...chips(a.evidence_ids)),
+      el('div',{className:'bar'},st,a.status==='pending'?[who,el('button',{className:'ok',textContent:'Approve',onclick:()=>decide('approved')}),el('button',{className:'no',textContent:'Reject',onclick:()=>decide('rejected')})]:el('span',{className:'note',textContent:`by ${a.reviewer} - recorded in audit log, not executed`}))))});
+  if(r.caveats.length){out.append(el('h2',{textContent:'Caveats'}),el('ul',{},...r.caveats.map(c=>el('li',{textContent:c}))))}
+  if(r.validation_notes.length){out.append(el('h2',{textContent:'Automated validation notes'}),el('ul',{className:'note'},...r.validation_notes.map(c=>el('li',{textContent:c}))))}
+  out.append(el('h2',{textContent:'Evidence'}),...d.evidence.map(e=>el('div',{className:'evrow','data-id':e.id},el('b',{textContent:e.id+' '}),el('code',{textContent:e.text}))));
+}
+async function load(id){render(await (await api('/api/analyses/'+id)).json())}
+$('go').onclick=async()=>{const b=$('go');b.disabled=true;$('status').replaceChildren(el('span',{className:'spinner'}),'Analyzing with local model...');$('out').replaceChildren();
+  try{const d=await (await api('/api/analyze',J({task:$('task').value,text:$('text').value}))).json();$('status').textContent='';render(d)}
+  catch(e){$('status').textContent='';$('out').replaceChildren(el('div',{className:'err',role:'alert',textContent:'Error: '+e.message}))}b.disabled=false};
+$('ms').onclick=async()=>{const r=await (await api('/api/mitre?q='+encodeURIComponent($('mq').value)+'&limit=6')).json();$('mres').replaceChildren(...(r.length?r.map(t=>el('div',{className:'card'},el('b',{},el('a',{href:t.url,target:'_blank',rel:'noopener noreferrer',textContent:t.id+' '+t.name})),el('div',{className:'note',textContent:t.tactic}),el('div',{textContent:t.summary}))):[el('div',{className:'empty',textContent:'No match'})]))};
+$('mq').onkeydown=e=>{if(e.key==='Enter')$('ms').click()};
+(async()=>{
+  try{const h=await (await api('/api/health')).json();$('llm').textContent=h.llm.available?('local model: '+h.llm.model):'model unavailable';$('llm').style.color=h.llm.available?'var(--ok)':'var(--bad)'}catch{$('llm').textContent='server error'}
+  (await (await api('/api/tasks')).json()).forEach(t=>$('task').append(el('option',{value:t.id,textContent:t.id.replace('_',' '),title:t.description})));
+  const s=await (await api('/api/samples')).json();s.forEach(x=>$('sample').append(el('option',{value:x.name,textContent:x.name})));
+  $('sample').onchange=()=>{const x=s.find(i=>i.name===$('sample').value);if(x)$('text').value=x.text};
+  const q=new URLSearchParams(location.search).get('analysis');if(q&&/^[0-9a-f]+$/.test(q))load(q).catch(()=>{});
+})();
+</script>
+</body>
+</html>

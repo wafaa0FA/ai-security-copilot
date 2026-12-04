@@ -1,0 +1,4 @@
+2026-01-15T09:10:00Z WS-LAB-01 process_create parent=C:\Program Files\Office\winword.exe image=C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe user=LAB\bob cmd=powershell.exe -NoProfile -enc JABjAGwAaQBlAG4AdAAgAD0AIABOAGUAdwAtAE8AYgBqAGUAYwB0AA==
+2026-01-15T09:11:00Z WS-LAB-01 process_create parent=C:\Windows\System32\cmd.exe image=C:\Windows\System32\rundll32.exe user=LAB\bob cmd=rundll32.exe C:\Windows\System32\comsvcs.dll, MiniDump 624 C:\Temp\lsass.dmp full
+2026-01-15T09:13:00Z WS-LAB-01 process_create parent=C:\Windows\System32\cmd.exe image=C:\Windows\System32\schtasks.exe user=LAB\bob cmd=schtasks.exe /create /tn Updater /tr C:\Temp\u.exe /sc onlogon
+2026-01-15T09:16:00Z WS-LAB-01 process_create parent=C:\Windows\System32\cmd.exe image=C:\Windows\System32\wevtutil.exe user=LAB\bob cmd=wevtutil.exe cl Security
